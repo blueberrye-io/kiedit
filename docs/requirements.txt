@@ -1,0 +1,9 @@
+# Documentation toolchain (not needed to use KiEdit itself).
+#
+#     .venv/bin/pip install -r docs/requirements.txt
+#     .venv/bin/python -m sphinx -b html docs docs/_build/html
+
+sphinx>=8
+myst-parser>=4        # Markdown source files
+furo>=2024.8          # theme
+sphinx-autodoc-typehints>=2

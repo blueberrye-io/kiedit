@@ -1,0 +1,119 @@
+{
+    "name": "KiEdit ATMega328P Dev Board",
+    "description": "Perfboard with pre-routed ATMega328P area, ISP programming header, power regulation, and free prototyping space.",
+    "sku": "KE-BOARD-328P-01",
+    "rows": 30,
+    "cols": 40,
+    "pitch_mm": 2.54,
+    "zones": [
+        {
+            "name": "MCU Area",
+            "zone_type": "fixed",
+            "row_start": 1,
+            "col_start": 1,
+            "rows": 16,
+            "cols": 12,
+            "fixed_components": [
+                {
+                    "ref": "U1",
+                    "component": "ATMega328P-PU",
+                    "row": 2,
+                    "col": 3,
+                    "rotation": 0,
+                    "value": "ATMega328P"
+                },
+                {
+                    "ref": "C1",
+                    "component": "Capacitor_100nF",
+                    "row": 2,
+                    "col": 10,
+                    "rotation": 0,
+                    "value": "100nF",
+                    "_comment": "Decoupling cap VCC"
+                },
+                {
+                    "ref": "C2",
+                    "component": "Capacitor_100nF",
+                    "row": 15,
+                    "col": 10,
+                    "rotation": 0,
+                    "value": "100nF",
+                    "_comment": "Decoupling cap AVCC"
+                }
+            ],
+            "pre_routes": [
+                {"net": "VCC", "pads": [[2, 10], [2, 9]]},
+                {"net": "GND", "pads": [[3, 10], [3, 9]]},
+                {"net": "VCC", "pads": [[15, 10], [15, 9]]},
+                {"net": "GND", "pads": [[16, 10], [16, 9]]}
+            ]
+        },
+        {
+            "name": "ISP Header",
+            "zone_type": "fixed",
+            "row_start": 1,
+            "col_start": 14,
+            "rows": 4,
+            "cols": 4,
+            "fixed_components": [
+                {
+                    "ref": "J1",
+                    "component": "PinHeader_2x3",
+                    "row": 1,
+                    "col": 15,
+                    "rotation": 0,
+                    "value": "ISP",
+                    "_comment": "Standard AVR ISP 2x3 header: MOSI, MISO, SCK, RST, VCC, GND"
+                }
+            ],
+            "pre_routes": [
+                {"net": "MOSI",  "pads": [[1, 15]]},
+                {"net": "VCC",   "pads": [[1, 16]]},
+                {"net": "MISO",  "pads": [[2, 15]]},
+                {"net": "GND",   "pads": [[2, 16]]},
+                {"net": "SCK",   "pads": [[3, 15]]},
+                {"net": "RESET", "pads": [[3, 16]]}
+            ]
+        },
+        {
+            "name": "Power Header",
+            "zone_type": "fixed",
+            "row_start": 1,
+            "col_start": 19,
+            "rows": 3,
+            "cols": 3,
+            "fixed_components": [
+                {
+                    "ref": "J2",
+                    "component": "PinHeader_1x3",
+                    "row": 1,
+                    "col": 20,
+                    "rotation": 0,
+                    "value": "PWR",
+                    "_comment": "Power input: VIN, GND, 5V"
+                }
+            ],
+            "pre_routes": [
+                {"net": "VIN", "pads": [[1, 20]]},
+                {"net": "GND", "pads": [[2, 20]]},
+                {"net": "VCC", "pads": [[3, 20]]}
+            ]
+        },
+        {
+            "name": "Prototyping Area",
+            "zone_type": "free",
+            "row_start": 18,
+            "col_start": 1,
+            "rows": 11,
+            "cols": 38
+        },
+        {
+            "name": "Side Prototyping Area",
+            "zone_type": "free",
+            "row_start": 1,
+            "col_start": 23,
+            "rows": 16,
+            "cols": 16
+        }
+    ]
+}
