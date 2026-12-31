@@ -14,6 +14,8 @@ import heapq
 from collections import defaultdict
 from itertools import count
 
+from kiedit.core import native
+from kiedit.core.bridges import BridgeRouter
 from kiedit.core.model.board import Board
 from kiedit.core.model.wire import Wire
 from kiedit.core.model.project import Project
@@ -84,7 +86,7 @@ def find_path(
     # Already connected?
     overlap = valid_starts & valid_ends
     if overlap:
-        return [next(iter(overlap))]
+        return [min(overlap)]
 
     surcharge = cell_cost or {}
     seq = count()  # tie-breaker so heap never compares cells/directions
@@ -96,7 +98,7 @@ def find_path(
     came_from: dict[tuple[tuple[int, int], Dir], tuple[tuple[int, int], Dir]] = {}
     g_score: dict[tuple[tuple[int, int], Dir], float] = {}
 
-    for s in valid_starts:
+    for s in sorted(valid_starts):
         h = min(_manhattan(s, e) for e in valid_ends)
         state = (s, None)
         g_score[state] = 0
@@ -173,7 +175,7 @@ def _find_path_layered(
         return None
     overlap = valid_starts & valid_ends
     if overlap:
-        return [next(iter(overlap))]
+        return [min(overlap)]
 
     seq = count()
     Dir = tuple[int, int] | None
@@ -185,7 +187,7 @@ def _find_path_layered(
         r, c, _ = node
         return min(abs(r - er) + abs(c - ec) for er, ec, _ in valid_ends)
 
-    for s in valid_starts:
+    for s in sorted(valid_starts):
         g_score[(s, None)] = 0
         heapq.heappush(open_set, (h_of(s), 0, next(seq), s, None))
 
@@ -258,6 +260,25 @@ def _split_layers(path: list[_Node]) -> list[tuple[int, list[tuple[int, int]]]]:
             cur = [(r, c)]
     runs.append((cur_layer, cur))
     return runs
+
+
+def _solder_taps(wires: list[Wire]) -> list[Wire]:
+    """Split a net's wires where a wire of the other layer taps them midway.
+
+    A wire is soldered only at its ends, so a branch that leaves on the other
+    layer would otherwise start at a hole where the trunk just passes by.
+    """
+    ends = {(hole, w.layer) for w in wires for hole in (w.path[0], w.path[-1])}
+    out: list[Wire] = []
+    for w in wires:
+        start = 0
+        for i in range(1, len(w.path)):
+            tapped = any((w.path[i], other) in ends
+                         for other in _LAYER_NAMES if other != w.layer)
+            if tapped or i == len(w.path) - 1:
+                out.append(Wire(net=w.net, path=w.path[start:i + 1], layer=w.layer))
+                start = i
+    return out
 
 
 # ── Strip-aware grouping ────────────────────────────────────────────
@@ -470,9 +491,8 @@ class Router:
     is legal (no two nets share a hole).  This resolves ordering deadlocks
     that the old single-pass router could not (e.g. crossing CD4017 Q-nets).
 
-    On breadboards (shared a–e / f–j strips) it falls back to the original
-    strip-aware single pass — congestion there is a property of whole
-    strips, not individual holes.
+    On breadboards (shared a–e / f–j strips) it lays jumper wires that touch
+    only their two end holes — see :mod:`kiedit.core.bridges`.
     """
 
     def __init__(
@@ -502,21 +522,17 @@ class Router:
         self._layer_names = (layer, "F.Cu" if layer == "B.Cu" else "B.Cu")
         self.trace = RouteTrace()
         self._obstacles: set[tuple[int, int]] = set()
-        # Holes physically taken by a leg or a wire end (breadboard jumpers
-        # need a free hole at both ends; strips only say what is connected).
-        self._taken: set[tuple[int, int]] = set()
+        self._bridges = BridgeRouter(board, layer=layer)
 
     def seed_obstacles(self, project: Project) -> None:
         """Mark component pins and existing wires as blocked (strip-aware)."""
+        self._bridges.seed(project)
         for comp in project.components:
             for _, r, c in comp.pin_positions():
                 self._obstacles.update(self.board.connected_strip(r, c))
-                self._taken.add((r, c))
         for wire in project.wires:
             for r, c in wire.path:
                 self._obstacles.update(self.board.connected_strip(r, c))
-            if wire.path:
-                self._taken.update({tuple(wire.path[0]), tuple(wire.path[-1])})
 
     def route(
         self, connections: dict[str, list[tuple[int, int]]]
@@ -527,10 +543,10 @@ class Router:
             ValueError: If a net cannot be routed.
         """
         routable = {n: p for n, p in connections.items() if len(p) >= 2}
-        # Breadboards: strips make per-hole congestion meaningless — keep
-        # the strip-aware single pass.  Perfboards: negotiated congestion.
+        # Breadboards: bridges between strips (see kiedit.core.bridges).
+        # Perfboards: negotiated congestion.
         if self.board.has_strips:
-            wires = self._route_legacy(routable)
+            wires = self._route_bridges(routable)
         else:
             wires = self._route_negotiated(routable)
         self.trace.emit(EventKind.ROUTE_COMPLETE, info=f"{len(wires)} wires")
@@ -548,89 +564,23 @@ class Router:
             ),
         )
 
-    # ── Legacy single pass (breadboards) ────────────────────────────
+    # ── Jumper wires (breadboards) ──────────────────────────────────
 
-    def _route_legacy(
+    def _route_bridges(
         self, connections: dict[str, list[tuple[int, int]]]
     ) -> list[Wire]:
-        all_wires: list[Wire] = []
-        # A trace may never run through a power rail: every hole of a rail
-        # is the same node, so passing through would short the net to it.
-        # Rails are reached only by the straight jumpers of _rail_jumpers().
-        self._obstacles |= {(r, c) for r in self.board.bus_rows
-                            for c in range(self.board.cols)}
-        for net_name in self._net_order(connections):
-            self.trace.emit(EventKind.NET_STARTED, net=net_name)
-            try:
-                net_wires = self._rail_jumpers(connections[net_name], net_name)
-                rest = self._after_rails(connections[net_name], net_wires)
-                net_wires += route_net(
-                    self.board, rest, self._obstacles,
-                    net_name, self.layer, bend_penalty=self.bend_penalty,
-                )
-            except ValueError as exc:
-                self.trace.emit(
-                    EventKind.NET_FAILED, net=net_name, info=str(exc)
-                )
-                raise
-            for w in net_wires:
-                self.trace.emit(
-                    EventKind.WIRE_ADDED, net=net_name, path=w.path,
-                    layer=w.layer,
-                )
-            self.trace.emit(EventKind.NET_ROUTED, net=net_name)
-            all_wires.extend(net_wires)
-        return all_wires
-
-    # ── Power rails (breadboards with rails) ────────────────────────
-
-    def _rail_jumpers(
-        self, pads: list[tuple[int, int]], net: str
-    ) -> list[Wire]:
-        """Tie every strip of a net to its power rail with a straight jumper.
-
-        A breadboard jumper flies *over* the board: it only touches its two
-        end holes.  Routing it like a trace through the holes would have to
-        cross the neighbouring rail and claim it — a short.  So a rail
-        connection is one straight jumper from the nearest free hole of the
-        strip to the rail hole in the same column.
-        """
-        board = self.board
-        if not board.bus_rows:
-            return []
-        groups = _group_pads_by_strip(board, list(set(pads)))
-        rails = [g for g in groups if next(iter(g))[0] in board.bus_rows]
-        if not rails:
-            return []
-        rail_row = next(iter(rails[0]))[0]
-        wires: list[Wire] = []
-        others = [g for g in groups if g is not rails[0]]
-        for group in others:
-            strip = set()
-            for pad in group:
-                strip |= board.connected_strip(*pad)
-            best = None
-            for (r, c) in strip:
-                if (r, c) in self._taken or (rail_row, c) in self._taken:
-                    continue
-                pad_col = min(abs(c - pc) for _, pc in group)
-                key = (abs(r - rail_row), pad_col, c)
-                if best is None or key < best[0]:
-                    best = (key, (r, c), (rail_row, c))
-            if best is None:
-                raise ValueError(f"Net '{net}': no free hole for a rail jumper")
-            _, a, b = best
-            wires.append(Wire(net=net, path=[a, b], layer=self.layer))
-            self._taken.update({a, b})
-            self._obstacles |= board.connected_strip(*a)
-        return wires
-
-    @staticmethod
-    def _after_rails(pads, rail_wires):
-        """Pads still to be routed once rail jumpers are in place."""
-        if not rail_wires:
-            return pads
-        return []        # every strip of the net now hangs on the rail
+        try:
+            by_net = self._bridges.route(connections)
+        except ValueError as exc:
+            self.trace.emit(EventKind.NET_FAILED, info=str(exc))
+            raise
+        for net, wires in by_net.items():
+            self.trace.emit(EventKind.NET_STARTED, net=net)
+            for w in wires:
+                self.trace.emit(EventKind.WIRE_ADDED, net=net, path=w.path,
+                                layer=w.layer)
+            self.trace.emit(EventKind.NET_ROUTED, net=net)
+        return [w for wires in by_net.values() for w in wires]
 
     # ── Negotiated congestion (perfboards) ──────────────────────────
 
@@ -653,7 +603,7 @@ class Router:
         it occupies (a via occupies both layers at its hole), or
         ``(None, None)`` if the net is unroutable.
         """
-        groups = _group_pads_by_strip(self.board, list(set(pads)))
+        groups = _group_pads_by_strip(self.board, sorted(set(pads)))
         if len(groups) <= 1:
             return [], set()
         gh = _group_holes(self.board, groups)
@@ -706,7 +656,7 @@ class Router:
             connected[nxt] = True
             joined += 1
 
-        return wires, used
+        return _solder_taps(wires), used
 
     def _route_negotiated(
         self, connections: dict[str, list[tuple[int, int]]]
@@ -838,11 +788,21 @@ def autoroute(
     Raises:
         ValueError: If any net cannot be routed.
     """
-    router = Router(project.board, layer=layer)
-    router.seed_obstacles(project)
-    wires = router.route(connections)
+    wires, events = _route(project, connections, layer)
     for w in wires:
         project.add_wire(w)
     if trace is not None:
-        trace.events.extend(router.trace.events)
+        trace.events.extend(events)
     return wires
+
+
+def _route(project, connections, layer):
+    if native.enabled():
+        try:
+            wires, run = native.route(project, connections, layer=layer)
+            return wires, run.events
+        except native.Unsupported:
+            pass
+    router = Router(project.board, layer=layer)
+    router.seed_obstacles(project)
+    return router.route(connections), router.trace.events

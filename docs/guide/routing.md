@@ -43,8 +43,11 @@ bridges over the base-side trace — and hops back. Each hop costs
 they are drawn over the base layer with a casing and hollow via rings, so
 you can see the bridge.
 
-**Breadboards** take a different path: a strip-aware single pass, because
-the pre-connected strips do most of the work already.
+**Breadboards** take a different path, because the pre-connected strips do
+most of the work already: the router ties strips together with jumper wires
+that touch only their two end holes. It prefers short, straight wires, avoids
+crossings, and keeps clear of legs and ICs. A net fails only if one of its
+strips has no free hole left.
 
 ## Steering it
 

@@ -19,8 +19,8 @@ Kreuzungen auf die Bauteilseite ausweichen.
 
 **Akzeptanzkriterium erfüllt:** `demo/JL/11_led_chaser.py` (CD4017-Lauflicht)
 wird vollständig per `autoroute()` verdrahtet (Regressionstest
-`TestCD4017Chaser`). Breadboards laufen weiterhin über den strip-bewussten
-Single-Pass (`_route_legacy`).
+`TestCD4017Chaser`). Breadboards laufen über den
+Drahtbrücken-Router (`kiedit/core/bridges.py`).
 
 **Theorie-Hintergrund:** `docs/routing_theorie.md` (A*, MST vs. Steiner,
 Negotiated Congestion/PathFinder, Lagen/Vias — mit Quellen).
@@ -41,7 +41,6 @@ Negotiated Congestion/PathFinder, Lagen/Vias — mit Quellen).
    Terminal, jedes neue dockt an den *ganzen* bisherigen Baum an → Zweige
    verzweigen an beliebigen Löchern (Steiner-Punkten), nicht nur an Pads.
    Beispiel/Test: T-Netz 8 statt 10 Schritte (`test_steiner_tree_branches_off_pads`).
-   (Der strip-bewusste Legacy-/Breadboard-Pfad nutzt weiter `_mst_edges_groups`.)
 
 9. ✅ **Parameter-Tuning festgezogen** — Bench um `tnet`/`star`/`power`
    erweitert (8 Szenarien), Sweep bestätigt `pfac_mult=2.0` + `via_penalty=4.0`
@@ -218,16 +217,15 @@ Versorgungsschienen (`rails=True`), ICs quer über dem Mittelgraben
 Pinlage von `place()`/`place_ic()`-Bauteilen (vorher gingen sie verloren:
 ein geladenes Steckbrett war ein Lochraster).
 
+**Erledigt (22.12.2026): Drahtbrücken-Router** (`kiedit/core/bridges.py`).
+Eine Brücke belegt nur ihre zwei Endlöcher und fliegt über das Brett. Je Netz
+ein billigster Spannbaum über die Streifen (Kosten: Länge, Kreuzungen,
+verdeckte Beine, Weg über Bauteile), danach werden die Netze einzeln neu
+gelegt, solange die Gesamtkosten sinken. Ob ein Netz verdrahtbar ist, hängt nur
+von den freien Löchern in seinen eigenen Streifen ab, nicht von der Reihenfolge.
+Ersetzt den alten Streifen-Pass (`_route_legacy`) und `_rail_jumpers`.
+
 **Offen:**
-- **Drahtbrücken-Router fürs Steckbrett.** Der strip-bewusste Router
-  (`_route_legacy`) kennt nur Pfade von Loch zu Loch, die jeden berührten
-  Streifen belegen. Echte Drahtbrücken springen über das Brett und berühren nur
-  ihre zwei Enden. Folge: Sobald ein IC die Nachbarstreifen belegt, sind dessen
-  Pins vom Router aus nicht erreichbar („no path between pad groups“). Für
-  Schienen gibt es schon gerade Brücken (`_rail_jumpers`); allgemein wäre ein
-  Modell „Brücke = zwei freie Löcher, Kosten = Länge + Kreuzungen“ richtig.
-  Ändert die Semantik von `TestBreadboardRouting` (Pfadlängen) — bewusst
-  entscheiden.
 - Weitere Steckbrett-Bauteile: 9-V-Clip, Poti mit Drehknopf-Symbol,
   LED-Polarität (langes Bein), Transistor mit E/B/C-Beschriftung.
 - Rail-Lücke in der Mitte bei manchen Full-Size-Brettern (geteilte Schienen).

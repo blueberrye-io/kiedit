@@ -2,21 +2,26 @@
 
 ## Install
 
-KiEdit needs **Python 3.13**. (Not 3.14 yet — the optional 3D-jig export
-depends on cadquery, whose OCCT backend has no 3.14 wheel.)
+Needs **Python 3.13** or newer; KiEdit itself has no other dependencies.
 
 ```bash
-git clone https://github.com/blueberrye-io/kiedit.git
-cd KiEdit
 python3.13 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install "kiedit[jupyter] @ git+https://github.com/blueberrye-io/kiedit.git"
+.venv/bin/jupyter lab
 ```
 
-Check it works:
+The installation compiles the C core, which does the routing, rule checks and
+placement much faster than Python. Without a C compiler it installs all the
+same and computes in Python, with the same results. This tells you which one
+is at work:
 
 ```bash
-.venv/bin/python -m pytest tests/ -q
+.venv/bin/python -c "from kiedit.core import native; print(native.enabled())"
 ```
+
+Optional extras: `video` (PNG frames and videos of a build; video also needs
+ffmpeg) and `jig` (3D-printable soldering jigs, Python 3.13 only, because
+cadquery's OCCT backend has no 3.14 wheel yet).
 
 ## Your first board
 
@@ -172,5 +177,5 @@ The `demo/JL/` directory holds thirteen complete circuits, from a 555
 blinker to a CD4017 LED chaser. Run one with:
 
 ```bash
-PYTHONPATH=. .venv/bin/python demo/JL/11_led_chaser.py
+.venv/bin/python demo/JL/11_led_chaser.py
 ```

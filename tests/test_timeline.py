@@ -142,3 +142,43 @@ class TestNotebookStory:
         tl = pb.timeline()
         route_step = next(s for s in tl if s.kind == "route")
         assert "green" in route_step.wire_colors
+
+
+class TestCaptionBandAndPace:
+    def test_caption_band_adds_text_below(self):
+        from kiedit.export.story import add_caption_band
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100"/></svg>'
+        out = add_caption_band(svg, "Der Transistor <BC547> sitzt quer")
+        assert 'height="100"' in out           # original kept, nested
+        assert "&lt;BC547&gt;" in out           # text escaped
+        import re
+        h = float(re.search(r'^<svg[^>]*height="([\d.]+)"', out).group(1))
+        assert h > 100
+
+    def test_caption_band_empty_text_unchanged(self):
+        from kiedit.export.story import add_caption_band
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"></svg>'
+        assert add_caption_band(svg, "  ") == svg
+
+    def test_long_text_wraps_to_max_lines(self):
+        from kiedit.export.story import add_caption_band
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"></svg>'
+        out = add_caption_band(svg, "wort " * 200, max_lines=3)
+        assert out.count("<text ") == 3
+
+    def test_frames_with_caption_band(self, tmp_path):
+        pytest.importorskip("cairosvg")
+        tl = build_timeline(_simple_project(), notes={})
+        frames = export_story_frames(tl, tmp_path, scale=1.0, caption_band=True)
+        assert len(frames) == len(tl)
+
+    @pytest.mark.skipif(shutil.which("ffmpeg") is None,
+                        reason="ffmpeg not installed")
+    def test_video_pace_stretches_and_rejects_zero(self, tmp_path):
+        pytest.importorskip("cairosvg")
+        from kiedit.export.story import export_story_video
+        tl = build_timeline(_simple_project())
+        out = export_story_video(tl, tmp_path / "slow.mp4", fps=10, scale=1.0, pace=2.0)
+        assert out.exists() and out.stat().st_size > 0
+        with pytest.raises(ValueError):
+            export_story_video(tl, tmp_path / "x.mp4", fps=10, scale=1.0, pace=0)

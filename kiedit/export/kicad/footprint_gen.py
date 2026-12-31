@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
+from kiedit import __version__
 from kiedit.core.model.board import Board
 
 
@@ -34,7 +35,7 @@ def generate_perfboard_footprint(board: Board) -> str:
         f'(footprint "{fp_name}"',
         f'  (version 20240108)',
         f'  (generator "KiEdit")',
-        f'  (generator_version "0.1.0")',
+        f'  (generator_version "{__version__}")',
         f'  (layer "F.Cu")',
         f'  (descr "{board.name} - {board.rows}x{board.cols} perfboard grid at {board.pitch_mm}mm pitch")',
         f'  (attr exclude_from_pos_files exclude_from_bom)',

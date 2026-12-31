@@ -265,6 +265,19 @@ MOSFET_N = ComponentDef(
     description="N-channel MOSFET TO-92 (e.g. BS170, 2N7000)",
 )
 
+JFET_N = ComponentDef(
+    name="JFET_N",
+    category="semiconductor",
+    pins=[
+        Pin(name="G", row_offset=0, col_offset=0, pin_number="3"),
+        Pin(name="S", row_offset=0, col_offset=1, pin_number="2"),
+        Pin(name="D", row_offset=0, col_offset=2, pin_number="1"),
+    ],
+    kicad_symbol="Device:Q_NJFET_DSG",
+    kicad_footprint="Package_TO_SOT_THT:TO-92_Inline",
+    description="N-channel JFET TO-92, DSG pinout (e.g. J111, J112, J113)",
+)
+
 # ── Voltage Regulators (TO-220) ────────────────────────────────────
 
 REGULATOR_7805 = ComponentDef(
@@ -559,6 +572,63 @@ for pin in HCT164.pins:
         pin.name = _HCT164_PIN_NAMES[pin.pin_number]
 
 
+def _make_logic(name, description, pin_names):
+    """74xx logic IC in a DIP package, pins named in order from pin 1."""
+    ic = ComponentDef(
+        name=name, category="ic",
+        pins=_dip_pins(len(pin_names), row_span=3),
+        kicad_symbol=f"74xx:{name}",
+        kicad_footprint=f"Package_DIP:DIP-{len(pin_names)}_W7.62mm",
+        description=f"{name} {description}, DIP-{len(pin_names)}",
+    )
+    for pin, pin_name in zip(ic.pins, pin_names, strict=True):
+        pin.name = pin_name
+    return ic
+
+
+HCT02 = _make_logic(
+    "74HCT02", "quad NOR gate",
+    "1Y 1A 1B 2Y 2A 2B GND 3A 3B 3Y 4A 4B 4Y VCC".split())
+HCT112 = _make_logic(
+    "74HCT112", "dual JK flip-flop, negative edge",
+    "1CLK 1K 1J 1PRE 1Q 1Q_N 2Q_N GND 2Q 2PRE 2J 2K 2CLK 2CLR 1CLR VCC".split())
+
+HCT151 = _make_logic(
+    "74HCT151", "8-to-1 multiplexer",
+    "D3 D2 D1 D0 Y W G GND C B A D7 D6 D5 D4 VCC".split())
+HCT157 = _make_logic(
+    "74HCT157", "quad 2-to-1 multiplexer",
+    "S 1I0 1I1 1Y 2I0 2I1 2Y GND 3Y 3I1 3I0 4Y 4I1 4I0 E VCC".split())
+HCT161 = _make_logic(
+    "74HCT161", "4-bit synchronous binary counter",
+    "CLR CLK P0 P1 P2 P3 ENP GND LOAD ENT Q3 Q2 Q1 Q0 RCO VCC".split())
+HCT165 = _make_logic(
+    "74HCT165", "8-bit shift register (parallel-in serial-out)",
+    "SH_LD CLK E F G H QH_N GND QH SER A B C D CLK_INH VCC".split())
+HCT245 = _make_logic(
+    "74HCT245", "octal bus transceiver",
+    "DIR A1 A2 A3 A4 A5 A6 A7 A8 GND B8 B7 B6 B5 B4 B3 B2 B1 OE VCC".split())
+ATTINY13A = ComponentDef(
+    name="ATtiny13A", category="mcu",
+    pins=[Pin(name=n, row_offset=p.row_offset, col_offset=p.col_offset, pin_number=p.pin_number)
+          for p, n in zip(_dip_pins(8, row_span=3),
+                          "RESET PB3 PB4 GND PB0 PB1 PB2 VCC".split(), strict=True)],
+    kicad_symbol="MCU_Microchip_ATtiny:ATtiny13A-P",
+    kicad_footprint="Package_DIP:DIP-8_W7.62mm",
+    description="ATtiny13A microcontroller, 1 KB flash, DIP-8",
+)
+DRV5013 = ComponentDef(
+    name="DRV5013", category="sensor",
+    pins=[
+        Pin(name="VCC", row_offset=0, col_offset=0, pin_number="1"),
+        Pin(name="GND", row_offset=0, col_offset=1, pin_number="2"),
+        Pin(name="OUT", row_offset=0, col_offset=2, pin_number="3"),
+    ],
+    kicad_symbol="Sensor_Magnetic:DRV5013xxxxLPG",
+    kicad_footprint="Package_TO_SOT_THT:TO-92_Inline",
+    description="DRV5013 digital-latch Hall sensor, TO-92, open drain",
+)
+
 # ── Oscillators ────────────────────────────────────────────────────
 
 CRYSTAL = ComponentDef(
@@ -695,6 +765,39 @@ SCREW_TERMINAL_3 = ComponentDef(
 
 # ── Library Registry ────────────────────────────────────────────────
 
+HCT14 = ComponentDef(
+    name="74HCT14", category="ic",
+    pins=_dip_pins(14, row_span=3),
+    kicad_symbol="74xx:74HCT14",
+    kicad_footprint="Package_DIP:DIP-14_W7.62mm",
+    description="74HCT14 hex Schmitt-trigger inverter, DIP-14",
+)
+
+HCT390 = ComponentDef(
+    name="74HCT390", category="ic",
+    pins=_dip_pins(16, row_span=3),
+    kicad_symbol="74xx:74HC390",
+    kicad_footprint="Package_DIP:DIP-16_W7.62mm",
+    description="74HCT390 dual decade counter (÷2 and ÷5), DIP-16",
+)
+
+# Tactile switch with all four legs, seated across the breadboard channel.
+# Legs facing each other over the channel (1/1b, 2/2b) are joined inside the
+# switch; pressing connects side 1 with side 2.
+PUSHBUTTON_4 = ComponentDef(
+    name="Pushbutton_4", category="electromechanical",
+    pins=[
+        Pin(name="1", row_offset=0, col_offset=0, pin_number="1"),
+        Pin(name="1b", row_offset=1, col_offset=0, pin_number="1b"),
+        Pin(name="2b", row_offset=0, col_offset=2, pin_number="2b"),
+        Pin(name="2", row_offset=1, col_offset=2, pin_number="2"),
+    ],
+    kicad_symbol="Switch:SW_Push",
+    kicad_footprint="Button_Switch_THT:SW_PUSH_6mm",
+    description="Tactile switch 6x6 mm, four legs across the channel",
+)
+
+
 COMPONENT_LIBRARY: dict[str, ComponentDef] = {
     # Passive
     "Resistor": RESISTOR,
@@ -711,6 +814,7 @@ COMPONENT_LIBRARY: dict[str, ComponentDef] = {
     "Transistor_NPN": TRANSISTOR_NPN,
     "Transistor_PNP": TRANSISTOR_PNP,
     "MOSFET_N": MOSFET_N,
+    "JFET_N": JFET_N,
     # Voltage regulators
     "Regulator_7805": REGULATOR_7805,
     "Regulator_7812": REGULATOR_7812,
@@ -721,6 +825,7 @@ COMPONENT_LIBRARY: dict[str, ComponentDef] = {
     "LED_RGB": LED_RGB,
     "IR_LED": IR_LED,
     # Sensors
+    "DRV5013": DRV5013,
     "LDR": LDR,
     "NTC_Thermistor": NTC_THERMISTOR,
     # ICs — Timer / Amplifier
@@ -733,19 +838,30 @@ COMPONENT_LIBRARY: dict[str, ComponentDef] = {
     "74HC595": HC74595,
     # ICs — Logic (74HCT)
     "74HCT00": HCT00,
+    "74HCT02": HCT02,
     "74HCT04": HCT04,
     "74HCT08": HCT08,
+    "74HCT14": HCT14,
     "74HCT32": HCT32,
     "74HCT74": HCT74,
     "74HCT86": HCT86,
+    "74HCT112": HCT112,
     "74HCT138": HCT138,
+    "74HCT151": HCT151,
+    "74HCT157": HCT157,
+    "74HCT161": HCT161,
     "74HCT164": HCT164,
+    "74HCT165": HCT165,
+    "74HCT245": HCT245,
+    "74HCT390": HCT390,
     # ICs — Motor driver
     "L293D": L293D,
     # ICs — Microcontroller
     "ATMega328P-PU": ATMEGA328P_PU,
+    "ATtiny13A": ATTINY13A,
     "ATtiny85": ATTINY85,
     # Electromechanical
+    "Pushbutton_4": PUSHBUTTON_4,
     "Buzzer": BUZZER,
     "Speaker": SPEAKER,
     # Connectors — Pin headers

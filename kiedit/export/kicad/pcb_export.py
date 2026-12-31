@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
+from kiedit import __version__
 from kiedit.core.model.component import Component
 from kiedit.core.model.wire import Wire
 from kiedit.core.model.project import Project
@@ -84,7 +85,7 @@ class KiCadPcbExporter:
             '(kicad_pcb\n'
             '  (version 20241229)\n'
             '  (generator "KiEdit")\n'
-            '  (generator_version "0.1.0")\n'
+            f'  (generator_version "{__version__}")\n'
         )
 
     def _general(self) -> str:

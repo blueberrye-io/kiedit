@@ -104,6 +104,7 @@ class _BoardBase:
         # Text flags next to holes ("+9 V", "U_e") — display only.
         self._notes: list[tuple[int, int, str, str]] = []
         self._rail_colors: dict[int, str] = {}   # rail row -> line colour
+        self._cols: tuple[int, int] | None = None   # drawn columns, see crop()
 
     # ── Address & pin resolution ────────────────────────────────
 
@@ -150,7 +151,8 @@ class _BoardBase:
     # ── Placement ────────────────────────────────────────────────
 
     def place(self, ref: str, pin1, pin2, value: str = "",
-              polarized: bool = False):
+              polarized: bool = False,
+              pins: tuple[str, str] | None = None):
         """Place a 2-pin component between two positions.
 
         >>> bb.place("R1", "a3", "a7", "100k")
@@ -159,12 +161,13 @@ class _BoardBase:
 
         With ``polarized=True`` pin 1 is the positive terminal ("+") and
         pin 2 the negative ("-") — shown with a polarity marker in the SVG.
+        ``pins`` names the two legs, e.g. ``("A", "K")`` for a diode.
         """
         r1, c1 = parse_addr(pin1, self._board)
         r2, c2 = parse_addr(pin2, self._board)
         dr, dc = r2 - r1, c2 - c1
 
-        n1, n2 = ("+", "-") if polarized else ("1", "2")
+        n1, n2 = pins or (("+", "-") if polarized else ("1", "2"))
         comp_def = ComponentDef(
             name=_REF_TYPES.get(_ref_prefix(ref), "Component"),
             pins=[
@@ -444,13 +447,30 @@ class _BoardBase:
         self._rail_colors[labels.index(rail)] = color
         return self
 
-    def _render_svg(self) -> str:
+    def crop(self, first: int | None = None, last: int | None = None,
+             margin: int = 1):
+        """Draw only columns *first* … *last* (1-based) — display only.
+
+        Without arguments the range follows the parts and wires on the board.
+
+        >>> bb.crop()          # just the area in use
+        >>> bb.crop(1, 25)
+        """
+        used = [c for _, c in self._project.used_pads()]
+        lo = first - 1 if first else min(used, default=0) - margin
+        hi = last - 1 if last else max(used, default=self._board.cols) + margin
+        self._cols = (max(0, lo), min(self._board.cols - 1, hi))
+        return self
+
+    def _render_svg(self, realistic: bool = False) -> str:
         return render_board_svg(
             self._project,
             wire_colors=self._wire_colors,
             title=self._project.name,
             notes=self._notes,
             rail_colors=self._rail_colors,
+            realistic=realistic,
+            cols=self._cols,
         )
 
     def _repr_svg_(self) -> str:
@@ -507,10 +527,10 @@ class _BoardBase:
         from kiedit.export.jig3d import export_jig
         return export_jig(self._project, path, mode=mode)
 
-    def export_svg(self, path: str):
-        """Save the current SVG to a file."""
+    def export_svg(self, path: str, realistic: bool = False):
+        """Save the current SVG to a file (``realistic=True``: part drawings)."""
         from pathlib import Path
-        Path(path).write_text(self._render_svg(), encoding="utf-8")
+        Path(path).write_text(self._render_svg(realistic), encoding="utf-8")
         return path
 
     # ── Step-by-step story export ────────────────────────────────
@@ -544,18 +564,38 @@ class _BoardBase:
 
     def export_story_video(self, path: str, *, fps: int = 30,
                            scale: float = 2.0, audio: str | None = None,
+                           pace: float = 1.0, caption_band: bool = True,
+                           realistic: bool = True,
+                           portrait: bool = False,
                            **kwargs):
         """Export the build story as an mp4 (needs cairosvg + ffmpeg).
 
         Defaults to segment pacing: successful routes grow in slowly,
         rip-ups flash away — the meditative autorouter replay.
 
+        ``pace`` stretches all step durations (e.g. 2.5 for a build-along
+        tutorial); ``caption_band`` shows each step's note in the frame;
+        ``realistic`` draws resistors, LEDs, transistors … as parts;
+        ``portrait`` sets the drawing on a 9:16 page (shorts) — combine it
+        with :meth:`crop`, or the board gets small.
+
         >>> pb.export_story_video("chaser.mp4")
         """
         from kiedit.export.story import export_story_video
         kwargs.setdefault("pacing", "segment")
+
+        def render(project, wire_colors, caption):
+            return render_board_svg(
+                project, wire_colors=wire_colors,
+                title=None if portrait else caption, show_nc=False,
+                notes=self._notes, rail_colors=self._rail_colors,
+                realistic=realistic, cols=self._cols)
+
         return export_story_video(self.timeline(**kwargs), path,
-                                  fps=fps, scale=scale, audio=audio)
+                                  fps=fps, scale=scale, audio=audio,
+                                  pace=pace, caption_band=caption_band,
+                                  portrait=portrait,
+                                  title=self._project.name, render=render)
 
 
 class Breadboard(_BoardBase):

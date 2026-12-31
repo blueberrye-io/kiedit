@@ -1,3 +1,4 @@
+# Development setup; the package itself is described in pyproject.toml.
 cadquery>=2.7
 pytest>=8
 nbformat>=5

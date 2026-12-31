@@ -167,8 +167,8 @@ no cycles, no redundancy.
 :::{note}
 On perfboards this MST topology is only the starting point. The actual
 routing in `_route_net_soft` grows a **Steiner tree** on top of it, letting
-branches fork at any hole rather than only at pads — see section F. The
-strip-aware breadboard path still uses `_mst_edges_groups` directly.
+branches fork at any hole rather than only at pads — see section F.
+Breadboards have their own spanning tree in `kiedit/core/bridges.py`.
 :::
 
 **Complexity:** naively `O(n² · |group|²)` per pass — but `n` (pads per

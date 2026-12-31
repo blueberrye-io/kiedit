@@ -69,6 +69,17 @@ def check(project, *, power: bool = True, decoupling: bool = False) -> list[Find
             power pins (warning).  Off by default — it is a fuzzy proximity
             heuristic, so opt in with ``decoupling=True``.
     """
+    from kiedit.core import native      # native needs Finding from here
+    if native.enabled():
+        try:
+            return native.check(project, power=power, decoupling=decoupling)
+        except native.Unsupported:
+            pass
+    return check_python(project, power=power, decoupling=decoupling)
+
+
+def check_python(project, *, power: bool = True, decoupling: bool = False) -> list[Finding]:
+    """The rules in Python; :func:`check` prefers the C core."""
     nl = project.netlist()
     findings: list[Finding] = []
 
@@ -82,7 +93,7 @@ def check(project, *, power: bool = True, decoupling: bool = False) -> list[Find
         ))
 
     # 2. Fragmented nets — one declared name split into disconnected pieces.
-    for name, parts in nl.fragments().items():
+    for name, parts in sorted(nl.fragments().items()):
         findings.append(Finding(
             Severity.ERROR, "net_split",
             f"net '{name}' is split into {len(parts)} disconnected pieces",

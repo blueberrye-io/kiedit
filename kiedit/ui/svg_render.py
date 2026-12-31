@@ -75,6 +75,8 @@ def render_board_svg(
     show_nc: bool = True,
     notes: list[tuple[int, int, str, str]] | None = None,
     rail_colors: dict[int, str] | None = None,
+    realistic: bool = False,
+    cols: tuple[int, int] | None = None,
 ) -> str:
     """Render the current project state as an SVG string.
 
@@ -89,6 +91,12 @@ def render_board_svg(
         notes:       ``(row, col, text, colour)`` flags drawn next to holes,
                      e.g. "+9 V" at a rail end — display only.
         rail_colors: Override the line colour of a rail row (name or hex).
+        realistic:   Draw resistors, LEDs, diodes, transistors, buttons and
+                     capacitors as top-view part drawings (see parts_draw);
+                     anything else keeps the coloured-bar body.
+        cols:        First and last column to draw (0-based); default all.
+                     Parts and wires outside the range are not clipped, so
+                     choose it to cover the circuit.
 
     Returns:
         A complete ``<svg>…</svg>`` string.
@@ -107,7 +115,8 @@ def render_board_svg(
         return e
 
     # Canvas size
-    gw = (board.cols - 1) * GRID_PX
+    c_first, c_last = cols or (0, board.cols - 1)
+    gw = (c_last - c_first) * GRID_PX
     gh = (board.rows - 1) * GRID_PX + extra_px(board.rows - 1)
     title_h = 22 if title else 0
     svg_w = MARGIN_L + gw + MARGIN_R
@@ -117,7 +126,7 @@ def render_board_svg(
 
     # Grid-coord → SVG-coord helper
     def g(row: int, col: int) -> tuple[float, float]:
-        x = MARGIN_L + col * GRID_PX
+        x = MARGIN_L + (col - c_first) * GRID_PX
         y = MARGIN_T + title_h + row * GRID_PX + extra_px(row)
         return x, y
 
@@ -166,7 +175,7 @@ def render_board_svg(
 
     # ── Labels ───────────────────────────────────────────────────
     for r in range(board.rows):
-        _, y = g(r, 0)
+        _, y = g(r, c_first)
         lbl = board.row_label(r)
         clr = LABEL_CLR
         if r in board.bus_rows:
@@ -179,16 +188,16 @@ def render_board_svg(
         _a(f'<text x="{MARGIN_L-16}" y="{y+4}" text-anchor="middle" '
            f'font-size="11" fill="{clr}">{_esc(lbl)}</text>')
 
-    for c in range(board.cols):
+    for c in range(c_first, c_last + 1):
         num = c + col_start
-        if c == 0 or c == board.cols - 1 or num % 5 == 0:
+        if c in (c_first, c_last) or num % 5 == 0:
             x, _ = g(0, c)
             _a(f'<text x="{x}" y="{MARGIN_T + title_h - 12}" text-anchor="middle" '
                f'font-size="9" fill="{LABEL_CLR}">{num}</text>')
 
     # ── Pads ─────────────────────────────────────────────────────
     for r in range(board.rows):
-        for c in range(board.cols):
+        for c in range(c_first, c_last + 1):
             x, y = g(r, c)
             clr = PAD_USED if (r, c) in used else PAD_CLR
             _a(f'<circle cx="{x}" cy="{y}" r="{PAD_R}" fill="{clr}"/>')
@@ -247,6 +256,8 @@ def render_board_svg(
 
     # ── Components ───────────────────────────────────────────────
     for comp in project.components:
+        if realistic and _draw_realistic_comp(o, comp, g):
+            continue
         _draw_component(o, comp, project.board, g)
 
     # ── Notes: text flags next to holes ──────────────────────────
@@ -254,7 +265,7 @@ def render_board_svg(
         x, y = g(r, c)
         _a(f'<circle cx="{x}" cy="{y}" r="4.5" fill="none" stroke="{clr}" stroke-width="1.5"/>')
         # near the right edge the flag points left, so it stays on the canvas
-        right = c > board.cols - 5
+        right = c > c_last - 5
         tx, anchor = (x - 7, "end") if right else (x + 7, "start")
         # a pale plate behind the text, so rail lines don't strike it through
         tw = len(text) * 6.4 + 4
@@ -271,6 +282,8 @@ def render_board_svg(
             nc = comp.no_connect or set()
             for pin_name, r, c in comp.pin_positions():
                 if nl.is_pin_connected(comp.ref, pin_name):
+                    continue
+                if _joined_inside(comp, pin_name, nl):
                     continue
                 x, y = g(r, c)
                 colour = NC_OPEN if pin_name in nc else NC_DANGLING
@@ -364,6 +377,42 @@ def _draw_component(o: list[str], comp, board, g):
         else:
             o.append(f'<text x="{rx+rw+4}" y="{cy+3}" text-anchor="start" '
                      f'font-size="8.5" fill="#555">{btext}</text>')
+
+
+def _joined_inside(comp, pin_name: str, nl) -> bool:
+    """A free leg of the four-legged tactile switch is not open when its twin (1/1b, 2/2b) is
+    wired: the two are one piece of metal. Such a leg gets no no-connect ring."""
+    if comp.comp_def.name != "Pushbutton_4":
+        return False
+    twin = pin_name[:-1] if pin_name.endswith("b") else pin_name + "b"
+    return nl.is_pin_connected(comp.ref, twin)
+
+
+def _draw_realistic_comp(o: list[str], comp, g) -> bool:
+    """Realistic part drawing plus a small label above it."""
+    from kiedit.ui.parts_draw import carries_label, draw_realistic
+    positions = comp.pin_positions()
+    if not positions:
+        return False
+    pts = [g(r, c) for _, r, c in positions]
+    extent = draw_realistic(o, comp, pts)
+    if extent is False:
+        return False
+    xs = [x for x, _ in pts]
+    ys = [y for _, y in pts]
+    label = f"{comp.ref} {comp.value}" if comp.value else comp.ref
+    lx, ly = (min(xs) + max(xs)) / 2, min(ys) - float(extent) - 4
+    if carries_label(comp) and min(ys) == max(ys) and len(label) <= 11:
+        # on the body, so the holes behind the part stay visible
+        o.append(f'<text x="{lx:.1f}" y="{ys[0] - 3.5:.1f}" text-anchor="middle" '
+                 f'font-size="7.5" fill="#fff">{_esc(label)}</text>')
+        return True
+    tw = len(label) * 5.3 + 6
+    o.append(f'<rect x="{lx - tw / 2:.1f}" y="{ly - 9:.1f}" width="{tw:.1f}" height="12" '
+             f'rx="2" fill="{BG}" opacity=".9"/>')
+    o.append(f'<text x="{lx:.1f}" y="{ly:.1f}" '
+             f'text-anchor="middle" font-size="8.5" fill="#555">{_esc(label)}</text>')
+    return True
 
 
 def _esc(text: str) -> str:

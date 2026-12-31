@@ -1,0 +1,2 @@
+recursive-include ccore/Sources/CKiEdit *.h
+include CHANGELOG.md

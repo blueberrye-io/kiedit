@@ -117,6 +117,42 @@ def optimize_placement(
     leave the board, enter a fixed zone, or overlap another component are
     rejected, so the placement stays legal throughout.
     """
+    from kiedit.core import native
+    if native.enabled():
+        try:
+            return _optimize_native(native, project, nets, fixed=set(fixed or ()), seed=seed,
+                                    epochs=epochs, moves_per_epoch=moves_per_epoch, trace=trace)
+        except native.Unsupported:
+            pass
+    return optimize_python(project, nets, fixed=fixed, seed=seed, epochs=epochs,
+                           moves_per_epoch=moves_per_epoch, trace=trace)
+
+
+def _optimize_native(native, project, nets, *, epochs, trace, **options) -> float:
+    steps: list[tuple[int, float, dict]] = []
+    cost = native.optimize_placement(
+        project, nets, epochs=epochs, **options,
+        on_epoch=None if trace is None else lambda *step: steps.append(step))
+    for epoch, now, positions in steps:
+        caption = ("Platzierung" if len(steps) == 1 else
+                   "Start" if epoch < 0 else
+                   f"Platziert (HPWL {now:.0f})" if epoch == epochs else
+                   f"Optimieren … (HPWL {now:.0f})")
+        trace.snapshots.append(PlacementSnapshot(positions, caption, now))
+    return cost
+
+
+def optimize_python(
+    project: Project,
+    nets: list[PlaceNet],
+    *,
+    fixed: set[str] | None = None,
+    seed: int = 0,
+    epochs: int = 80,
+    moves_per_epoch: int | None = None,
+    trace: PlacementTrace | None = None,
+) -> float:
+    """The annealing in Python; :func:`optimize_placement` prefers the C core."""
     board = project.board
     fixed = set(fixed or ())
     rng = random.Random(seed)
@@ -128,7 +164,8 @@ def optimize_placement(
     comp_nets: dict[str, list[int]] = {c.ref: [] for c in project.components}
     for i, net in enumerate(nets):
         for comp, _pin in net.pins:
-            comp_nets[comp.ref].append(i)
+            if i not in comp_nets[comp.ref]:     # two pins on one net
+                comp_nets[comp.ref].append(i)
 
     occupancy: dict[tuple[int, int], str] = {}
     for comp in project.components:

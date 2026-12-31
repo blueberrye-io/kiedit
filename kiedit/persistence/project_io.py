@@ -32,7 +32,7 @@ def load_project(path: str | Path) -> Project:
 
 def _project_to_dict(project: Project) -> dict[str, Any]:
     return {
-        "kiedit_version": "0.1.0",
+        "kiedit_version": "0.1.0",     # of the file format, not of the program
         "name": project.name,
         "board": _board_to_dict(project.board),
         "components": [_component_to_dict(c) for c in project.components],

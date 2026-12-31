@@ -153,6 +153,7 @@ class TestBreadboardJig:
 
     def test_perfboard_jig_not_implemented(self):
         """Perfboard jig mode should raise NotImplementedError."""
+        pytest.importorskip("cadquery")
         from kiedit.export.jig3d import generate_perfboard_jig
         bb = make_breadboard("mini")
         project = Project(name="test", board=bb)
@@ -161,6 +162,7 @@ class TestBreadboardJig:
 
     def test_export_jig_invalid_mode(self):
         """Unknown mode should raise ValueError."""
+        pytest.importorskip("cadquery")
         from kiedit.export.jig3d import export_jig
         bb = make_breadboard("mini")
         project = Project(name="test", board=bb)
@@ -169,6 +171,7 @@ class TestBreadboardJig:
 
     def test_breadboard_jig_generates_solid(self):
         """Smoke test: the breadboard jig actually builds a cadquery solid."""
+        pytest.importorskip("cadquery")
         from kiedit.export.jig3d import generate_breadboard_jig
         bb = make_breadboard("mini")
         project = Project(name="test", board=bb)

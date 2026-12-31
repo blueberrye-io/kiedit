@@ -1,14 +1,18 @@
 """Tests for the grid-based autorouter."""
 
+import random
+
 import pytest
 
+from kiedit.core import native
 from kiedit.core.model.board import Board
 from kiedit.core.model.component import Component, ComponentDef, Pin
 from kiedit.core.model.wire import Wire
 from kiedit.core.model.project import Project
 from kiedit.core.library.boards.generic import make_generic
 from kiedit.core.library.components import get_component
-from kiedit.core.router import find_path, route_net, autoroute, Router
+from kiedit.core.netlist import build_netlist
+from kiedit.core.router import find_path, _solder_taps, route_net, autoroute, Router
 from kiedit.core.route_trace import EventKind, RouteTrace
 from kiedit.ui.notebook import Breadboard, Perfboard
 
@@ -543,7 +547,8 @@ class TestBreadboardRouting:
         bb.autoroute()
         assert len(bb.project.wires) == 1
         w = bb.project.wires[0]
-        assert len(w.path) == 3  # col 4 → col 5 → col 6
+        assert len(w.path) == 2  # a jumper touches only its two end holes
+        assert {c for _, c in w.path} == {4, 6}
 
     def test_cross_dip_gap(self):
         """Route across the DIP gap (top half to bottom half)."""
@@ -594,3 +599,39 @@ class TestBreadboardRouting:
         bb.connect("U1.VCC", "a10", net="VCC")
         bb.autoroute()
         assert len(bb.project.wires) == 1
+
+
+class TestTapsAcrossLayers:
+    """A jumper that leaves in the middle of a trace is soldered to it."""
+
+    def test_trunk_is_split_at_the_tap(self):
+        trunk = Wire(net="n", path=[(0, 0), (0, 1), (0, 2)], layer="B.Cu")
+        jumper = Wire(net="n", path=[(0, 1), (1, 1)], layer="F.Cu")
+        assert [w.path for w in _solder_taps([trunk, jumper])] == [
+            [(0, 0), (0, 1)], [(0, 1), (0, 2)], [(0, 1), (1, 1)]]
+
+    @pytest.mark.parametrize("core", ["python", "c"])
+    def test_routed_nets_are_connected(self, core, monkeypatch):
+        """Random boards: every routed net is one piece, by the netlist."""
+        if core == "python":
+            monkeypatch.setenv("KIEDIT_CORE", "python")
+        elif native.lib is None:
+            pytest.skip("C core not built")
+        else:
+            monkeypatch.delenv("KIEDIT_CORE", raising=False)
+        jumpers = 0
+        for seed in range(150):
+            rng = random.Random(seed)
+            holes = [(r, c) for r in range(12) for c in range(12)]
+            rng.shuffle(holes)
+            pads = {f"n{i}": [holes.pop() for _ in range(rng.randint(2, 5))] for i in range(5)}
+            project = Project(name="t", board=make_generic(12, 12))
+            try:
+                wires = autoroute(project, pads)
+            except ValueError:
+                continue
+            jumpers += any(w.layer == "F.Cu" for w in wires)
+            nets = build_netlist(project)
+            for name, holes_ in pads.items():
+                assert len({id(nets.net_at(*h)) for h in holes_}) == 1, (seed, name)
+        assert jumpers > 20

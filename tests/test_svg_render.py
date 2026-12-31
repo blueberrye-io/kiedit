@@ -51,3 +51,39 @@ class TestRenderBoardSvg:
         proj.add_wire(Wire(net="B", path=[(1, 2), (3, 2)], layer="F.Cu"))
         svg = render_board_svg(proj)
         assert 'stroke-width="6"' in svg               # jumper casing present
+
+
+class TestRealisticParts:
+    def test_resistor_bands(self):
+        from kiedit.ui.parts_draw import resistor_bands, BAND, GOLD
+        assert resistor_bands("470") == [BAND[4], BAND[7], BAND[1], GOLD]
+        assert resistor_bands("10k") == [BAND[1], BAND[0], BAND[3], GOLD]
+        assert resistor_bands("4k7") == [BAND[4], BAND[7], BAND[2], GOLD]
+        assert resistor_bands("1M") == [BAND[1], BAND[0], BAND[5], GOLD]
+        assert resistor_bands("100 Ω") == [BAND[1], BAND[0], BAND[1], GOLD]
+        assert resistor_bands("") is None
+        assert resistor_bands("abc") is None
+
+    def test_realistic_render_draws_parts(self):
+        from kiedit.ui.notebook import Breadboard
+        from kiedit.ui.svg_render import render_board_svg
+        bb = Breadboard("half", rails=True)
+        bb.place("R1", "b9", "b12", "470")
+        bb.place("D1", "d12", "d15", "rot", polarized=True)
+        bb.place_lib("Q1", "c17", "Transistor_NPN", "BC547", rotation="R180")
+        bb.place("SW1", "c20", "c22", "Taster")
+        plain = render_board_svg(bb.project)
+        real = render_board_svg(bb.project, realistic=True)
+        assert plain != real
+        assert "#e8d3a9" in real            # resistor body
+        assert "#e53935" in real            # red LED dome
+        assert "#2f2f33" in real            # TO-92 body
+        assert "R1 470" in real and "Q1 BC547" in real
+
+    def test_unknown_part_falls_back(self):
+        from kiedit.ui.notebook import Breadboard
+        from kiedit.ui.svg_render import render_board_svg
+        bb = Breadboard("half")
+        bb.place("X1", "a3", "a6", "irgendwas")
+        real = render_board_svg(bb.project, realistic=True)
+        assert "X1" in real

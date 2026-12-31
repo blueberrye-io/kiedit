@@ -49,15 +49,36 @@ wires growing, backtracking and settling.
 
 ## Install
 
-Needs **Python 3.13**. (Not 3.14 yet: the optional 3D-jig export depends on
-cadquery, whose OCCT backend has no 3.14 wheel.)
+Needs **Python 3.13** or newer; KiEdit itself has no other dependencies.
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install "kiedit[jupyter] @ git+https://github.com/blueberrye-io/kiedit.git"
+.venv/bin/jupyter lab
+```
+
+The installation compiles the C core, which does the routing, rule checks and
+placement much faster than Python. Without a C compiler it installs all the
+same and computes in Python, with the same results. This tells you which one
+is at work:
+
+```bash
+.venv/bin/python -c "from kiedit.core import native; print(native.enabled())"
+```
+
+Optional extras: `video` (PNG frames and videos of a build; video also needs
+ffmpeg) and `jig` (3D-printable soldering jigs, Python 3.13 only, because
+cadquery's OCCT backend has no 3.14 wheel yet).
+
+To work on KiEdit itself:
 
 ```bash
 git clone https://github.com/blueberrye-io/kiedit.git
-cd KiEdit
+cd kiedit
 python3.13 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ -q
+.venv/bin/pip install -e ".[jupyter,video,jig,dev]"
+make -C ccore               # after changes to the C sources (macOS)
+.venv/bin/python -m pytest -q
 ```
 
 ## Documentation
@@ -106,7 +127,7 @@ Thirteen complete circuits live in `demo/JL/`, from a 555 blinker to a
 CD4017 LED chaser:
 
 ```bash
-PYTHONPATH=. .venv/bin/python demo/JL/11_led_chaser.py
+.venv/bin/python demo/JL/11_led_chaser.py
 ```
 
 ## Breadboards
@@ -136,15 +157,17 @@ The router's parameters were calibrated with a benchmark harness, which is
 in the repo and takes your own circuits:
 
 ```bash
-PYTHONPATH=. .venv/bin/python bench/route_bench.py            # baseline table
-PYTHONPATH=. .venv/bin/python bench/route_bench.py --sweep    # grid search
+.venv/bin/python bench/route_bench.py            # baseline table
+.venv/bin/python bench/route_bench.py --sweep    # grid search
 ```
 
 ## Status
 
-An early-stage prototype under active development. The Python
-implementation exists to get the data model and the algorithms right. The
-API is **not yet stable** — expect it to change.
+Version 1.0: the notebook API (`Perfboard`, `Breadboard`) is meant to stay
+compatible within 1.x; everything below it may still change. See
+[CHANGELOG.md](CHANGELOG.md).
+
+Developed and tested on macOS. On Linux and Windows it has not been tested.
 
 There is no interactive GUI: you describe circuits in code and look at the
 SVG. Jupyter is the comfortable place to do that, but nothing requires it.

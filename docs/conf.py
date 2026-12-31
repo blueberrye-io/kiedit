@@ -12,10 +12,12 @@ from pathlib import Path
 # The package lives one level up; autodoc imports it directly.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from kiedit import __version__  # noqa: E402
+
 project = "KiEdit"
 author = "blueberrye.io"
 copyright = f"{date.today().year}, {author}"
-release = "0.1.0"
+release = __version__
 version = release
 
 extensions = [

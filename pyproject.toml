@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kiedit"
+dynamic = ["version"]
+description = "Design circuits on perfboard and breadboard in Python, with autorouter, rule check and KiCad export"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "blueberrye.io" }]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.optional-dependencies]
+jupyter = ["jupyter>=1"]
+video = ["cairosvg>=2.7"]                                # PNG frames and video of a build
+jig = ["cadquery>=2.7; python_version < '3.14'"]         # 3D-printable soldering jigs
+dev = ["pytest>=8", "nbformat>=5"]
+
+[project.urls]
+Source = "https://github.com/blueberrye-io/kiedit"
+
+[tool.setuptools.dynamic]
+version = { attr = "kiedit.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["kiedit*"]
+
+[tool.setuptools.package-data]
+"kiedit.core.library.boards" = ["*.json"]

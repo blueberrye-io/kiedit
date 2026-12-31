@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
+from kiedit import __version__
 from kiedit.core.model.project import Project
 from kiedit.core.model.component import Component
 
@@ -60,7 +61,7 @@ class KiCadSchExporter:
             '(kicad_sch\n'
             '  (version 20250114)\n'
             '  (generator "KiEdit")\n'
-            '  (generator_version "0.1.0")\n'
+            f'  (generator_version "{__version__}")\n'
             '  (uuid "' + self._sch_uuid + '")\n'
             '  (paper "A3")\n'
         )

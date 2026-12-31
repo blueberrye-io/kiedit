@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
+from kiedit import __version__
 from kiedit.core.model.board import Board
 from kiedit.export.kicad.footprint_gen import pad_name, _footprint_name, _mm
 
@@ -46,7 +47,7 @@ def generate_perfboard_symbol(board: Board) -> str:
         f'(kicad_symbol_lib',
         f'  (version 20231120)',
         f'  (generator "KiEdit")',
-        f'  (generator_version "0.1.0")',
+        f'  (generator_version "{__version__}")',
         f'  (symbol "{sym_name}"',
         f'    (in_bom no)',
         f'    (on_board yes)',
@@ -178,7 +179,7 @@ def generate_used_pads_symbol_lib(board: Board, used_pads: set[tuple[int, int]])
         f'(kicad_symbol_lib',
         f'  (version 20231120)',
         f'  (generator "KiEdit")',
-        f'  (generator_version "0.1.0")',
+        f'  (generator_version "{__version__}")',
         sym_content,
         f')',
     ]

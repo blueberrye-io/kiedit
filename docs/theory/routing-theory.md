@@ -293,7 +293,7 @@ hopping over.
 | Net ordering (criticality) | `_constraint` | `router.py` |
 | Short versus legitimate node | `is_short` | `router.py` |
 | Event trace (for video) | — | `route_trace.py` |
-| Strip-aware single pass (breadboard) | `_route_legacy` | `router.py` |
+| Jumper wires between strips (breadboard) | `BridgeRouter` | `bridges.py` |
 
 ---
 
@@ -309,9 +309,10 @@ hopping over.
   re-tuning; `bench/route_bench.py` is the rig for it.
 - **Fixed wires block both layers** — existing wires cannot be crossed by a
   jumper, only wires routed fresh in the same run.
-- **Breadboards do not use the negotiation machinery** — they have their
-  own single pass, because congestion there is a property of whole strips
-  rather than individual holes.
+- **Breadboards do not use the negotiation machinery** — nets never compete
+  for holes there. Each net gets a cheapest spanning tree of jumper wires, and
+  nets are re-laid one by one while that lowers the total cost. The result is
+  a local optimum, not a proven one.
 
 ---
 

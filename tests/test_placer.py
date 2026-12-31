@@ -48,6 +48,17 @@ class TestOptimizer:
         optimize_placement(pb.project, nets, fixed={"U1"}, seed=1)
         assert hpwl(nets) < before / 2          # large, robust improvement
 
+    def test_part_with_two_pins_on_one_net(self):
+        """Such a net's old length was counted twice, so bad moves passed."""
+        total = 0
+        for seed in range(5):
+            pb = Perfboard(20, 24)
+            pb.place_lib("U1", (8, 10), "CD4017")
+            pb.place("R1", (0, 0), (0, 4), "1k")
+            pb.net("GND", "U1.VSS", "U1.CLK_INH", "R1.1")
+            total += optimize_placement(pb.project, pb._place_nets(), seed=seed)
+        assert total <= 5 * 9       # U1 alone spans 7, R1 needs at least 1 more
+
     def test_fixed_component_does_not_move(self):
         pb = _scattered_555()
         optimize_placement(pb.project, pb._place_nets(), fixed={"U1"}, seed=1)
